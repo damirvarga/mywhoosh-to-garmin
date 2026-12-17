@@ -41,13 +41,18 @@ Edit `.env` and add your credentials:
 
 ```bash
 MYWHOOSH_EMAIL=your_email@example.com
-MYWHOOSH_PASSWORD=your_password
+MYWHOOSH_PASSWORD=
 GARMIN_USERNAME=your_garmin_username
-GARMIN_PASSWORD=your_garmin_password
+GARMIN_PASSWORD=
 LOG_LEVEL=INFO
 ```
 
 **Important:** Never commit your `.env` file! It's already in `.gitignore`.
+
+Leave either password blank or unset to enter it at a hidden prompt when running
+in a terminal. For unattended runs, provide both passwords through the
+environment or `.env`. If Garmin Connect requests a verification code, the sync
+prompts for it in the terminal.
 
 ### 3. Run the Sync
 
@@ -80,9 +85,9 @@ The application follows these steps:
 | Variable | Required | Description | Default |
 |----------|----------|-------------|---------|
 | `MYWHOOSH_EMAIL` | Yes | Your MyWhoosh account email | - |
-| `MYWHOOSH_PASSWORD` | Yes | Your MyWhoosh account password | - |
+| `MYWHOOSH_PASSWORD` | Non-interactive only | Your MyWhoosh account password | Terminal prompt |
 | `GARMIN_USERNAME` | Yes | Your Garmin Connect username | - |
-| `GARMIN_PASSWORD` | Yes | Your Garmin Connect password | - |
+| `GARMIN_PASSWORD` | Non-interactive only | Your Garmin Connect password | Terminal prompt |
 | `LOG_LEVEL` | No | Logging level (DEBUG, INFO, WARNING, ERROR) | INFO |
 
 ### Device Settings

@@ -16,6 +16,7 @@ import logging
 import warnings
 import argparse
 from datetime import datetime
+from getpass import GetPassWarning, getpass
 from dotenv import load_dotenv
 
 # Suppress urllib3 LibreSSL warning on macOS
@@ -59,8 +60,23 @@ def setup_logging(log_level: str = 'INFO') -> None:
     root_logger.addHandler(file_handler)
 
 
+def prompt_secret(label: str) -> str:
+    """Read a secret without echoing it to the terminal."""
+    if not sys.stdin.isatty():
+        raise ValueError(f"{label} requires an interactive terminal.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', GetPassWarning)
+            value = getpass(f"{label}: ")
+    except (EOFError, GetPassWarning) as e:
+        raise ValueError(f"Could not securely read {label}.") from e
+    if not value:
+        raise ValueError(f"{label} cannot be empty.")
+    return value
+
+
 def load_config() -> dict:
-    """Load configuration from environment variables.
+    """Load configuration, prompting for missing passwords in a terminal.
     
     Returns:
         Dictionary with configuration values
@@ -78,7 +94,12 @@ def load_config() -> dict:
         'log_level': os.getenv('LOG_LEVEL', 'INFO'),
     }
     
-    # Validate required configuration
+    if config['mywhoosh_email'] and config['garmin_username'] and sys.stdin.isatty():
+        if not config['mywhoosh_password']:
+            config['mywhoosh_password'] = prompt_secret("MyWhoosh password")
+        if not config['garmin_password']:
+            config['garmin_password'] = prompt_secret("Garmin Connect password")
+
     required_keys = [
         'mywhoosh_email',
         'mywhoosh_password',
@@ -148,7 +169,8 @@ def main() -> int:
         
         garmin_service = GarminService(
             config['garmin_username'],
-            config['garmin_password']
+            config['garmin_password'],
+            prompt_mfa=lambda: prompt_secret("Garmin Connect verification code"),
         )
         
         logger.info("Services initialized")
