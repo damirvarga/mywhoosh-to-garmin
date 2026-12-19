@@ -10,6 +10,10 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 
+class MyWhooshAuthError(RuntimeError):
+    """Raised when MyWhoosh rejects the login."""
+
+
 class MyWhooshService:
     """Service for interacting with MyWhoosh API."""
 
@@ -32,7 +36,7 @@ class MyWhooshService:
         """Authenticate with MyWhoosh.
 
         Raises:
-            RuntimeError: If authentication fails
+            MyWhooshAuthError: If authentication fails
         """
         self.logger.info(f"Authenticating with MyWhoosh as {self.email}...")
 
@@ -53,30 +57,30 @@ class MyWhooshService:
                 timeout=30
             )
             response.raise_for_status()
-
             data = response.json()
-
-            if data.get("Success"):
-                self.access_token = data.get("AccessToken")
-                self.whoosh_id = data.get("WhooshId")
-                self.refresh_token = data.get("RefreshToken")
-                
-                self.logger.info(f"Successfully authenticated with MyWhoosh")
-                self.logger.info(f"WhooshId: {self.whoosh_id}")
-                if self.access_token:
-                    self.logger.debug(f"Access token: {self.access_token[:50]}...")
-
-            else:
-                message = data.get("Message", "Unknown error")
-                self.logger.error(f"Authentication failed: {message}")
-                raise RuntimeError(f"Authentication failed: {message}")
-
         except requests.RequestException as e:
-            self.logger.exception(f"Network error during authentication: {e}")
-            raise RuntimeError(f"Network error during authentication: {e}") from e
-        except Exception as e:
-            self.logger.exception(f"Failed to authenticate with MyWhoosh: {e}")
-            raise RuntimeError(f"Authentication failed: {e}") from e
+            raise MyWhooshAuthError(f"MyWhoosh login failed (network error): {e}") from e
+        except ValueError as e:
+            raise MyWhooshAuthError(f"MyWhoosh login failed (invalid response): {e}") from e
+
+        if not data.get("Success"):
+            message = data.get("Message") or "Unknown error"
+            error = f"MyWhoosh login failed: {message}"
+            if "already logged in" in message.lower():
+                error += (
+                    " MyWhoosh allows one session per account: quit or log out of"
+                    " the MyWhoosh app on your other devices, then try again."
+                )
+            raise MyWhooshAuthError(error)
+
+        self.access_token = data.get("AccessToken")
+        self.whoosh_id = data.get("WhooshId")
+        self.refresh_token = data.get("RefreshToken")
+
+        self.logger.info("Successfully authenticated with MyWhoosh")
+        self.logger.info(f"WhooshId: {self.whoosh_id}")
+        if self.access_token:
+            self.logger.debug(f"Access token: {self.access_token[:50]}...")
 
     def get_activities(self, limit: int = 10) -> List[Dict[str, Any]]:
         """Fetch activities from MyWhoosh.
