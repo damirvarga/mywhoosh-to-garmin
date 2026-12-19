@@ -59,3 +59,60 @@ def test_password_prompt_refuses_echo_fallback(monkeypatch, prompt):
 
     with pytest.raises(ValueError, match='Could not securely read Garmin Connect password'):
         main.load_config()
+
+
+@pytest.fixture
+def file_mode(monkeypatch, tmp_path):
+    from tests.test_fit_file_service import make_fit
+    monkeypatch.chdir(tmp_path)  # keep the log file out of the repo
+    monkeypatch.setattr(main, 'load_dotenv', lambda: None)
+    for name in ('MYWHOOSH_EMAIL', 'MYWHOOSH_PASSWORD', 'GARMIN_USERNAME', 'GARMIN_PASSWORD'):
+        monkeypatch.delenv(name, raising=False)
+    getpass = Mock(side_effect=AssertionError('file mode must not prompt'))
+    monkeypatch.setattr(main, 'getpass', getpass)
+    return make_fit(tmp_path / 'ride.fit')
+
+
+def run_main(monkeypatch, *args):
+    monkeypatch.setattr(main.sys, 'argv', ['main.py', *args])
+    return main.main()
+
+
+def test_file_mode_converts_next_to_original_without_credentials(monkeypatch, file_mode):
+    from tests.test_fit_file_service import device_messages
+
+    assert run_main(monkeypatch, '--file', str(file_mode)) == 0
+
+    converted = file_mode.with_name('ride_edge840.fit')
+    assert all(m.product == 4024 for m in device_messages(converted))
+
+
+def test_file_mode_honours_output_path(monkeypatch, file_mode, tmp_path):
+    output = tmp_path / 'sub' / 'garmin.fit'
+    output.parent.mkdir()
+
+    assert run_main(monkeypatch, '--file', str(file_mode), '--output', str(output)) == 0
+    assert output.exists()
+
+
+def test_file_mode_refuses_to_overwrite_original(monkeypatch, file_mode):
+    before = file_mode.read_bytes()
+
+    assert run_main(monkeypatch, '--file', str(file_mode), '--output', str(file_mode)) == 2
+    assert file_mode.read_bytes() == before
+
+
+def test_file_mode_missing_file(monkeypatch, file_mode):
+    assert run_main(monkeypatch, '--file', str(file_mode.with_name('nope.fit'))) == 2
+
+
+@pytest.mark.parametrize('extra', [['--batch', '3'], ['--no-duplicates']])
+def test_file_mode_rejects_sync_options(monkeypatch, file_mode, extra):
+    with pytest.raises(SystemExit) as exc:
+        run_main(monkeypatch, '--file', str(file_mode), *extra)
+    assert exc.value.code == 2
+
+
+def test_output_requires_file(monkeypatch, file_mode):
+    with pytest.raises(SystemExit):
+        run_main(monkeypatch, '--output', 'x.fit')

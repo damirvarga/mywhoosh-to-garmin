@@ -21,7 +21,8 @@ class FitFileService:
     def modify_device_info(self, fit_file_path: str,
                           manufacturer: Optional[int] = None,
                           product: Optional[int] = None,
-                          software_version: Optional[float] = None) -> str:
+                          software_version: Optional[float] = None,
+                          output_path: Optional[str] = None) -> str:
         """Modifies the device manufacturer and type in a .fit file.
 
         Args:
@@ -29,6 +30,7 @@ class FitFileService:
             manufacturer: Device manufacturer (defaults to Garmin - ID 1)
             product: Device product (defaults to Edge 840 - ID 4024)
             software_version: Software version (defaults to 20.19)
+            output_path: Where to write the modified file (defaults to the temp dir)
 
         Returns:
             Path to the modified FIT file
@@ -72,8 +74,9 @@ class FitFileService:
             fit_file = builder.build()
 
             # Save the modified FIT file
-            temp_dir = tempfile.gettempdir()
-            modified_fit_file_path = os.path.join(temp_dir, "modified_" + os.path.basename(fit_file_path))
+            modified_fit_file_path = output_path or os.path.join(
+                tempfile.gettempdir(), "modified_" + os.path.basename(fit_file_path)
+            )
             fit_file.to_file(modified_fit_file_path)
 
             self.logger.info(f"Modified FIT file saved to {modified_fit_file_path}")

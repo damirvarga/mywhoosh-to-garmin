@@ -66,6 +66,20 @@ or
 ./main.py
 ```
 
+### Convert a FIT File You Downloaded Yourself
+
+If the automatic sync can't log in to MyWhoosh, download the activity's FIT file
+from the MyWhoosh dashboard and convert it:
+
+```bash
+python main.py --file ~/Downloads/ride.fit
+```
+
+This writes `ride_edge840.fit` next to the original, attributed to a Garmin
+Edge 840. Use `--output PATH` to save it somewhere else. The original file is not
+changed. This mode doesn't log in to MyWhoosh or Garmin and needs no
+credentials. Import the converted file in Garmin Connect yourself.
+
 ## How It Works
 
 The application follows these steps:
@@ -128,6 +142,9 @@ Example log output:
 - ✓ Check your email and password in `.env`
 - ✓ Verify your MyWhoosh account is active
 - ✓ Check internet connection
+- ✓ "You are already logged in from another device": MyWhoosh allows one session
+  per account. Log out of MyWhoosh on your other devices and try again, or
+  download the FIT file yourself and use `--file` (see above)
 
 **Garmin authentication failed:**
 - ✓ Check your username and password in `.env`
