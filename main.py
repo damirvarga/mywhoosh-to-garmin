@@ -8,6 +8,7 @@ and uploads them to Garmin Connect with automatic duplicate detection.
 Usage:
     python main.py                  # Sync the latest activity
     python main.py --batch 10       # Sync last 10 activities
+    python main.py --file ride.fit  # Only convert a FIT file downloaded by hand
 """
 
 import os
@@ -16,6 +17,8 @@ import logging
 import warnings
 import argparse
 from datetime import datetime
+from typing import Optional
+from getpass import GetPassWarning, getpass
 from dotenv import load_dotenv
 
 # Suppress urllib3 LibreSSL warning on macOS
@@ -59,8 +62,23 @@ def setup_logging(log_level: str = 'INFO') -> None:
     root_logger.addHandler(file_handler)
 
 
+def prompt_secret(label: str) -> str:
+    """Read a secret without echoing it to the terminal."""
+    if not sys.stdin.isatty():
+        raise ValueError(f"{label} requires an interactive terminal.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', GetPassWarning)
+            value = getpass(f"{label}: ")
+    except (EOFError, GetPassWarning) as e:
+        raise ValueError(f"Could not securely read {label}.") from e
+    if not value:
+        raise ValueError(f"{label} cannot be empty.")
+    return value
+
+
 def load_config() -> dict:
-    """Load configuration from environment variables.
+    """Load configuration, prompting for missing passwords in a terminal.
     
     Returns:
         Dictionary with configuration values
@@ -78,7 +96,12 @@ def load_config() -> dict:
         'log_level': os.getenv('LOG_LEVEL', 'INFO'),
     }
     
-    # Validate required configuration
+    if config['mywhoosh_email'] and config['garmin_username'] and sys.stdin.isatty():
+        if not config['mywhoosh_password']:
+            config['mywhoosh_password'] = prompt_secret("MyWhoosh password")
+        if not config['garmin_password']:
+            config['garmin_password'] = prompt_secret("Garmin Connect password")
+
     required_keys = [
         'mywhoosh_email',
         'mywhoosh_password',
@@ -96,6 +119,45 @@ def load_config() -> dict:
         )
     
     return config
+
+
+def default_output_path(input_path: str) -> str:
+    """Return the path for the converted copy, next to the original file."""
+    stem, _ = os.path.splitext(input_path)
+    return f"{stem}_edge840.fit"
+
+
+def convert_local_file(input_path: str, output_path: Optional[str] = None) -> int:
+    """Rewrite a manually downloaded FIT file as a Garmin Edge 840 activity.
+
+    Needs no MyWhoosh or Garmin login. The original file is left untouched.
+
+    Returns:
+        Exit code (0=success, 1=conversion failed, 2=invalid paths)
+    """
+    load_dotenv()
+    setup_logging(os.getenv('LOG_LEVEL', 'INFO'))
+    logger = logging.getLogger(__name__)
+
+    input_path = os.path.expanduser(input_path)
+    output_path = os.path.expanduser(output_path) if output_path else default_output_path(input_path)
+
+    if not os.path.isfile(input_path):
+        logger.error(f"FIT file not found: {input_path}")
+        return 2
+    if os.path.abspath(output_path) == os.path.abspath(input_path):
+        logger.error("Output path must differ from the input file; the original is kept as is.")
+        return 2
+
+    try:
+        FitFileService().modify_device_info(input_path, output_path=output_path)
+    except RuntimeError as e:
+        logger.error(str(e))
+        return 1
+
+    logger.info(f"Saved converted file: {output_path}")
+    logger.info("Import it in Garmin Connect to add it as a Garmin Edge 840 activity.")
+    return 0
 
 
 def main() -> int:
@@ -119,7 +181,25 @@ def main() -> int:
         action='store_true',
         help='Skip duplicate checking (faster but may upload duplicates)'
     )
+    parser.add_argument(
+        '--file',
+        metavar='FIT_FILE',
+        help='Only convert a FIT file you downloaded from MyWhoosh yourself. '
+             'No logins; the result is saved as <name>_edge840.fit next to it.'
+    )
+    parser.add_argument(
+        '--output',
+        metavar='PATH',
+        help='With --file: where to save the converted file'
+    )
     args = parser.parse_args()
+
+    if args.output and not args.file:
+        parser.error('--output can only be used with --file')
+    if args.file:
+        if args.batch or args.no_duplicates:
+            parser.error('--file cannot be combined with --batch or --no-duplicates')
+        return convert_local_file(args.file, args.output)
     
     try:
         # Load configuration
@@ -148,7 +228,8 @@ def main() -> int:
         
         garmin_service = GarminService(
             config['garmin_username'],
-            config['garmin_password']
+            config['garmin_password'],
+            prompt_mfa=lambda: prompt_secret("Garmin Connect verification code"),
         )
         
         logger.info("Services initialized")

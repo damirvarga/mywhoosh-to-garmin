@@ -1,7 +1,7 @@
 """Garmin service for handling authentication and activity uploads."""
 
 import logging
-from typing import Dict, Any, Optional, Union
+from typing import Callable, Dict, Any, Optional, Union
 from datetime import datetime
 from garminconnect import (
     Garmin,
@@ -15,16 +15,19 @@ from garth.exc import GarthHTTPError
 class GarminService:
     """Service for interacting with Garmin Connect."""
 
-    def __init__(self, username: str, password: str):
+    def __init__(
+        self, username: str, password: str, prompt_mfa: Optional[Callable[[], str]] = None
+    ):
         """Initialize GarminService with credentials.
 
         Args:
             username: Garmin Connect username
             password: Garmin Connect password
+            prompt_mfa: Callback to request a verification code when Garmin requires one
         """
         self.username = username
         self.password = password
-        self.client: Garmin = Garmin(username, password)
+        self.client: Garmin = Garmin(username, password, prompt_mfa=prompt_mfa)
         self.logger = logging.getLogger(__name__)
         self._authenticated = False
 
@@ -34,7 +37,7 @@ class GarminService:
         Raises:
             GarminConnectAuthenticationError: Invalid credentials
             GarminConnectTooManyRequestsError: Rate limit exceeded
-            GarminConnectConnectionError: Network connection issues
+            GarminConnectConnectionError: Connection or other login failures from the Garmin client
             RuntimeError: Other authentication failures
         """
         self.logger.info("Logging in to Garmin Connect...")
@@ -50,7 +53,7 @@ class GarminService:
             self.logger.exception("Too many requests. Try again later.")
             raise
         except GarminConnectConnectionError:
-            self.logger.exception("Connection error. Check your internet connection.")
+            self.logger.exception("Garmin Connect login failed.")
             raise
         except Exception as e:
             self.logger.exception(f"Failed to login to Garmin Connect: {e}")

@@ -86,6 +86,16 @@ python main.py --batch 10 --no-duplicates
 - Faster sync, may upload duplicates
 - Skips Garmin authentication until upload step
 
+### Convert a Local FIT File
+```bash
+python main.py --file ~/Downloads/ride.fit [--output PATH]
+```
+- For FIT files the user downloaded from MyWhoosh by hand (e.g. when the MyWhoosh login is blocked)
+- No logins and no credentials: `main.convert_local_file()` calls `FitFileService.modify_device_info(..., output_path=...)` directly
+- Default output: `<name>_edge840.fit` next to the original; refuses to overwrite the input
+- Cannot be combined with `--batch` or `--no-duplicates`
+- Exit codes: 0 converted, 1 conversion failed, 2 missing file or invalid output path
+
 ## Error Handling Patterns
 
 ### API Errors

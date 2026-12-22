@@ -41,13 +41,18 @@ Edit `.env` and add your credentials:
 
 ```bash
 MYWHOOSH_EMAIL=your_email@example.com
-MYWHOOSH_PASSWORD=your_password
+MYWHOOSH_PASSWORD=
 GARMIN_USERNAME=your_garmin_username
-GARMIN_PASSWORD=your_garmin_password
+GARMIN_PASSWORD=
 LOG_LEVEL=INFO
 ```
 
 **Important:** Never commit your `.env` file! It's already in `.gitignore`.
+
+Leave either password blank or unset to enter it at a hidden prompt when running
+in a terminal. For unattended runs, provide both passwords through the
+environment or `.env`. If Garmin Connect requests a verification code, the sync
+prompts for it in the terminal.
 
 ### 3. Run the Sync
 
@@ -60,6 +65,20 @@ or
 ```bash
 ./main.py
 ```
+
+### Convert a FIT File You Downloaded Yourself
+
+If the automatic sync can't log in to MyWhoosh, download the activity's FIT file
+from the MyWhoosh dashboard and convert it:
+
+```bash
+python main.py --file ~/Downloads/ride.fit
+```
+
+This writes `ride_edge840.fit` next to the original, attributed to a Garmin
+Edge 840. Use `--output PATH` to save it somewhere else. The original file is not
+changed. This mode doesn't log in to MyWhoosh or Garmin and needs no
+credentials. Import the converted file in Garmin Connect yourself.
 
 ## How It Works
 
@@ -80,9 +99,9 @@ The application follows these steps:
 | Variable | Required | Description | Default |
 |----------|----------|-------------|---------|
 | `MYWHOOSH_EMAIL` | Yes | Your MyWhoosh account email | - |
-| `MYWHOOSH_PASSWORD` | Yes | Your MyWhoosh account password | - |
+| `MYWHOOSH_PASSWORD` | Non-interactive only | Your MyWhoosh account password | Terminal prompt |
 | `GARMIN_USERNAME` | Yes | Your Garmin Connect username | - |
-| `GARMIN_PASSWORD` | Yes | Your Garmin Connect password | - |
+| `GARMIN_PASSWORD` | Non-interactive only | Your Garmin Connect password | Terminal prompt |
 | `LOG_LEVEL` | No | Logging level (DEBUG, INFO, WARNING, ERROR) | INFO |
 
 ### Device Settings
@@ -123,6 +142,9 @@ Example log output:
 - ✓ Check your email and password in `.env`
 - ✓ Verify your MyWhoosh account is active
 - ✓ Check internet connection
+- ✓ "You are already logged in from another device": MyWhoosh allows one session
+  per account. Log out of MyWhoosh on your other devices and try again, or
+  download the FIT file yourself and use `--file` (see above)
 
 **Garmin authentication failed:**
 - ✓ Check your username and password in `.env`

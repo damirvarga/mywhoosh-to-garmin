@@ -4,6 +4,7 @@ import os
 import tempfile
 import logging
 from typing import Optional
+from fit_tool.data_message import DataMessage
 from fit_tool.fit_file import FitFile
 from fit_tool.profile.messages.device_info_message import DeviceInfoMessage
 from fit_tool.profile.messages.file_id_message import FileIdMessage
@@ -21,7 +22,8 @@ class FitFileService:
     def modify_device_info(self, fit_file_path: str,
                           manufacturer: Optional[int] = None,
                           product: Optional[int] = None,
-                          software_version: Optional[float] = None) -> str:
+                          software_version: Optional[float] = None,
+                          output_path: Optional[str] = None) -> str:
         """Modifies the device manufacturer and type in a .fit file.
 
         Args:
@@ -29,6 +31,7 @@ class FitFileService:
             manufacturer: Device manufacturer (defaults to Garmin - ID 1)
             product: Device product (defaults to Edge 840 - ID 4024)
             software_version: Software version (defaults to 20.19)
+            output_path: Where to write the modified file (defaults to the temp dir)
 
         Returns:
             Path to the modified FIT file
@@ -60,9 +63,11 @@ class FitFileService:
             for record in content.records:
                 message = record.message
                 if isinstance(message, FileIdMessage):
+                    self._ensure_fields(message, 'manufacturer', 'product')
                     message.manufacturer = manufacturer
                     message.product = product
                 elif isinstance(message, DeviceInfoMessage):
+                    self._ensure_fields(message, 'manufacturer', 'product', 'software_version')
                     message.manufacturer = manufacturer
                     message.product = product
                     message.software_version = software_version
@@ -72,8 +77,9 @@ class FitFileService:
             fit_file = builder.build()
 
             # Save the modified FIT file
-            temp_dir = tempfile.gettempdir()
-            modified_fit_file_path = os.path.join(temp_dir, "modified_" + os.path.basename(fit_file_path))
+            modified_fit_file_path = output_path or os.path.join(
+                tempfile.gettempdir(), "modified_" + os.path.basename(fit_file_path)
+            )
             fit_file.to_file(modified_fit_file_path)
 
             self.logger.info(f"Modified FIT file saved to {modified_fit_file_path}")
@@ -81,6 +87,19 @@ class FitFileService:
 
         except Exception as e:
             raise RuntimeError(f"Failed to modify FIT file: {e}") from e
+
+    @staticmethod
+    def _ensure_fields(message: DataMessage, *names: str) -> None:
+        """Make the named fields writable even if the source file doesn't define them.
+
+        Fields missing from a message's definition can't be set. Dropping that
+        definition makes the builder write a new one that includes them.
+        """
+        missing = [f for f in map(message.get_field_by_name, names) if not f.is_valid()]
+        if missing:
+            message.definition_message = None
+            for field in missing:
+                field.growable = True
 
     def cleanup_file(self, file_path: str) -> None:
         """Clean up a temporary file.

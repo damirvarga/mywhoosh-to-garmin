@@ -3,7 +3,7 @@
 import logging
 from typing import Optional
 from datetime import datetime
-from services.mywhoosh_service import MyWhooshService
+from services.mywhoosh_service import MyWhooshService, MyWhooshAuthError
 from services.fit_file_service import FitFileService
 from services.garmin_service import GarminService
 
@@ -131,6 +131,12 @@ class ActivityProcessor:
 
             return True
 
+        except MyWhooshAuthError as e:
+            self.logger.error("=" * 70)
+            self.logger.error("✗ Sync failed!")
+            self.logger.error("=" * 70)
+            self.logger.error(str(e))
+            return False
         except Exception as e:
             self.logger.error("=" * 70)
             self.logger.error("✗ Sync failed!")
@@ -320,6 +326,12 @@ class ActivityProcessor:
 
             return stats
 
+        except MyWhooshAuthError as e:
+            self.logger.error("=" * 70)
+            self.logger.error("✗ Batch sync failed!")
+            self.logger.error("=" * 70)
+            self.logger.error(str(e))
+            return stats
         except Exception as e:
             self.logger.error("=" * 70)
             self.logger.error("✗ Batch sync failed!")
