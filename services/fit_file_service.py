@@ -4,6 +4,7 @@ import os
 import tempfile
 import logging
 from typing import Optional
+from fit_tool.data_message import DataMessage
 from fit_tool.fit_file import FitFile
 from fit_tool.profile.messages.device_info_message import DeviceInfoMessage
 from fit_tool.profile.messages.file_id_message import FileIdMessage
@@ -62,9 +63,11 @@ class FitFileService:
             for record in content.records:
                 message = record.message
                 if isinstance(message, FileIdMessage):
+                    self._ensure_fields(message, 'manufacturer', 'product')
                     message.manufacturer = manufacturer
                     message.product = product
                 elif isinstance(message, DeviceInfoMessage):
+                    self._ensure_fields(message, 'manufacturer', 'product', 'software_version')
                     message.manufacturer = manufacturer
                     message.product = product
                     message.software_version = software_version
@@ -84,6 +87,19 @@ class FitFileService:
 
         except Exception as e:
             raise RuntimeError(f"Failed to modify FIT file: {e}") from e
+
+    @staticmethod
+    def _ensure_fields(message: DataMessage, *names: str) -> None:
+        """Make the named fields writable even if the source file doesn't define them.
+
+        Fields missing from a message's definition can't be set. Dropping that
+        definition makes the builder write a new one that includes them.
+        """
+        missing = [f for f in map(message.get_field_by_name, names) if not f.is_valid()]
+        if missing:
+            message.definition_message = None
+            for field in missing:
+                field.growable = True
 
     def cleanup_file(self, file_path: str) -> None:
         """Clean up a temporary file.
